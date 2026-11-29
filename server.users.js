@@ -154,7 +154,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 			contestsWon: user.contestsWon
 		});
 	});
-
+	/*
 	fastify.post(pathPrefix + '/users/follow', async (request, reply) => {
 		const {id, action} = request.body;
 		const auth = request.headers.authorization;
@@ -190,7 +190,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		
 		reply.send("OK");
 	});
-
+	*/
 	fastify.post(pathPrefix + '/users/register', async (request, reply) => {
 		let {name, pass} = request.body;
 		

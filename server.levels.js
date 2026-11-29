@@ -84,21 +84,25 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		if(!query) return missingParam(reply, "query");
 		
 		// step 2: find relevant entries in the search index
+		const levels = {};
 		const words = query.toString().trim().toLowerCase().split(" ");
 		const length = words.length;
 		const results = [];
 		for(let i = 0; i < length; i++) {
 			if(!searchIndex[words[i]]) continue;
-			const word = searchIndex[words[i]].slice(0, 20);
+			const word = searchIndex[words[i]];
 			if(word) {
 				const length2 = word.length;
 				for(let i = 0; i < length2; i++) {
 					try {
 						const user = users[word[i][0]];
-						const level = JSON.parse(await fs.readFile("./levels/" + word[i][0] + "/" + word[i][1] + ".json", "utf8"));
+						const thing = word[i][0] + "/" + word[i][1];
+						if(!levels[thing]) levels[thing] = [JSON.parse(await fs.readFile("./levels/" + thing + ".json", "utf8")), 0];
+						const level = levels[thing][0];
+						levels[thing][1]++;
 						results.push({
 							level: {
-								id: word[i][1], name: level.name, icon: level.icon, description: level.description, labels: level.labels, size: level.size, plays: level.plays, hearts: level.hearts, date: level.date
+								id: word[i][1], name: level.name, icon: level.icon, description: level.description, labels: level.labels, size: level.size, plays: level.plays, hearts: level.hearts.length, date: level.date
 							},
 							user: {
 								id: word[i][0],
@@ -127,11 +131,11 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 			} else return false;
 		});
 
-		reply.send(resultsF);
+		reply.send(resultsF.sort((a, b) => levels[String(b.user.id + "/" + b.level.id)][1] - levels[String(a.user.id + "/" + a.level.id)][1]));
 	});
 
 	fastify.post(pathPrefix + '/levels/publish', async (request, reply) => {
-		const {name, icon, description, labels, data} = request.body;
+		const {name, icon, description, data} = request.body;
 		const auth = request.headers.authorization;
 		
 		// step 1: check data
@@ -154,8 +158,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 			if(typeof icon !== "string") return reply.code(400).send(getError("levelIconInvalid"));
 			const index = icon.indexOf("base64,");
 			if(index !== -1) icon_ = icon.substring(index + 7); else icon_ = icon;
-			let trueIcon;
-			try { trueIcon = Buffer.from(icon_, "base64"); } catch { return reply.code(400).send(getError("levelIconInvalid")); }
+			const trueIcon = Buffer.from(icon_, "base64");
 			if(trueIcon.length > 16384) return reply.code(400).send(getError("levelIconTooLarge"));
 			try {
 				const size = imageSize.imageSize(trueIcon);
@@ -163,12 +166,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 			} catch { return reply.code(400).send(getError("levelIconInvalidFormat")); }
 		} else icon_ = defaultLevelIcon;
 		
-		let levelBuffer;
-		try {
-			levelBuffer = Buffer.from(data, "base64");
-		} catch {
-			return reply.code(400).send(getError("levelInvalid"));
-		}
+		const levelBuffer = Buffer.from(data, "base64");
 		if(levelBuffer.length > 10485760) return reply.code(400).send(getError("levelTooLarge"));
 		try {
 			const lvl = new LBA2Level(data);
@@ -192,10 +190,11 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 				name: name_,
 				icon: icon_,
 				description: (description ?? "").toString(),
-				labels: labels ? labels.map(e=>{
+				/*labels: labels ? labels.map(e=>{ // currently we ignore them
 					const parsed = parseInt(e);
 					return isNaN(parsed) ? 0 : parsed;
-				}) : [],
+				}) : [],*/
+				labels: [],
 				size: levelBuffer.length,
 				plays: 0,
 				hearts: [],
@@ -249,7 +248,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		}
 		reply.send(r);
 	});
-
+	/*
 	fastify.post(pathPrefix + '/levels/heart', async (request, reply) => {
 		const {user, id, action} = request.body;
 		const auth = request.headers.authorization;
@@ -301,7 +300,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		
 		reply.send("OK");
 	});
-
+	*/
 	fastify.post(pathPrefix + '/levels/fetch', async (request, reply) => {
 		const {user, id} = request.body;
 		
