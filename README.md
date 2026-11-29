@@ -3,7 +3,7 @@ This is the official [LittleBigAwoglet 2](https://lba.cabsweb.site/lba2/) level 
 
 The official avatars were drawn by Arcadius.
 ## Setup
-Install Node.js v18.x (lower versions might work but are untested), then click on Code -> Download ZIP, and extract the archive somewhere... or if you have Git, just run `git clone https://github.com/cabfile/cabbr.git .` in an empty folder. After that, open a terminal (if you haven't) in the same folder as server.js and run `npm i` to install dependencies.
+Install Node.js v18.x (lower versions might work but are untested), then click on Code -> Download ZIP, and extract the archive somewhere... or if you have Git, just run `git clone https://github.com/cabfile/lba2levels.git .` in an empty folder. After that, open a terminal (if you haven't) in the same folder as server.js and run `npm i` to install dependencies.
 
 You can customize:
 * Avatar selection in `avatars/`
