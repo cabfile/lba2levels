@@ -12,4 +12,4 @@ You can customize:
 * The limit of levels one player can have (`levelLimit`) and the default level icon (`defaultLevelIcon`) in `server.levels.js`
 * Invalid symbols (`invalidSymbols`) and passwords (`invalidPasswords`) in `server.users.js`
 
-To start the server, run `node server.js`.
+To start the server, run `node server.js`. You can use the `updateErrorsJson.bat` script to download the latest `errors.json` from this repository.
