@@ -2,7 +2,7 @@ const fs = require('fs/promises');
 const imageSize = require('image-size');
 const bcrypt = require('bcryptjs');
 const { randomUUID } = require('crypto');
-const { randomString, access } = require('./utils.js');
+const { randomString, access, serialize, atomicWrite } = require('./utils.js');
 
 const invalidSymbols = ['\\','/',':','*','?','"','>','<','|',' ','@'];
 const invalidPasswords = ['123456','098123','password','Password','PASSWORD'];
@@ -28,7 +28,8 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		usersLowercase.push(users[keys[i]].name.toLowerCase());
 		usersNamesToIDs[users[keys[i]].name] = keys[i];
 	}
-	fs.readdir("./avatars").then(async a=>{
+	let avatarLoader = fs.readdir("./avatars");
+	avatarLoader.then(async a => {
 		const length = a.length;
 		for(let i = 0; i < length; i++) {
 			if(!a[i].endsWith(".png")) continue;
@@ -62,7 +63,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 			name: user.name,
 			avatar: user.avatar,
 			description: user.description,
-			followers: user.followers,
+			followers: user.followers.length,
 			hearted: user.hearted,
 			following: user.following,
 			levels,
@@ -107,7 +108,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 			name: user.name,
 			avatar: user.avatar,
 			description: user.description,
-			followers: user.followers,
+			followers: user.followers.length,
 			hearted: user.hearted,
 			following: user.following,
 			levels,
@@ -145,7 +146,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 			name: user.name,
 			avatar: user.avatar,
 			description: user.description,
-			followers: user.followers,
+			followers: user.followers.length,
 			hearted: user.hearted,
 			following: user.following,
 			levels,
@@ -160,7 +161,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		
 		// step 1: check data
 		if(!id) return missingParam(reply, "id");
-		if(!action) return missingParam(reply, "action");
+		if(action === null || action === undefined) return missingParam(reply, "action");
 		if(!auth) return missingAuth(reply);
 		if(!auth.startsWith("Bearer ")) return missingAuth(reply);
 		if(!users[id]) return reply.code(404).send(getError("userNotFound"));
@@ -183,7 +184,9 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 			if(index2 !== -1) users[userID].following.splice(index2, 1);
 			user.followers.splice(index, 1);
 		}
-		await fs.writeFile("./users.json", JSON.stringify(users));
+		await serialize("users", async () => {
+			await atomicWrite("./users.json", JSON.stringify(users));
+		});
 		
 		reply.send("OK");
 	});
@@ -210,6 +213,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		if(invalidPasswords.indexOf(pass) !== -1) return reply.code(400).send(getError("registerPassUnsafe"));
 		
 		// step 4: register!
+		await avatarLoader;
 		const id = randomString() + randomString();
 		users[id] = {
 			name,
@@ -224,7 +228,9 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		};
 		usersLowercase.push(name.toLowerCase());
 		usersNamesToIDs[name] = id;
-		await fs.writeFile("./users.json", JSON.stringify(users));
+		await serialize("users", async () => {
+			await atomicWrite("./users.json", JSON.stringify(users));
+		});
 		
 		// step 5: create a token
 		reply.send(freeToken(id, activeTokens));
@@ -289,7 +295,9 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 				users[userID][field] = icon;
 			} else return reply.code(400).send(getError("userUpdateInvalid"));
 		}
-		await fs.writeFile("./users.json", JSON.stringify(users));
+		await serialize("users", async () => {
+			await atomicWrite("./users.json", JSON.stringify(users));
+		});
 		
 		reply.send("OK");
 		console.log("[Users] " + users[userID].name + " has updated their " + field);
@@ -303,7 +311,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		if(!auth.startsWith("Bearer ")) return missingAuth(reply);
 		
 		// step 2: check auth
-		const token = auth.split(" ")[1];
+		const token = auth.substring(7);
 		if(!activeTokens[token]) return reply.code(400).send(getError("tokenInvalid"));
 		
 		// step 3: restart the timer
@@ -316,6 +324,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		const auth = request.headers.authorization;
 		
 		// step 1: check auth
+		if(!auth) return missingAuth(reply);
 		const token = auth.substring(7);
 		if(!activeTokens[token]) return reply.code(400).send(getError("tokenInvalid"));
 		
@@ -323,7 +332,6 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		delete activeTokens[token];
 		
 		reply.send("OK");
-		console.log("[Users] " + name + " has logged out");
 	});
 };
 

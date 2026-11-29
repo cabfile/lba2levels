@@ -25,13 +25,13 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 			if(!activeTokens[token]) return reply.code(400).send(getError("tokenInvalid"));
 			if(users[activeTokens[token].id].rank === -1) count = false;
 		}
-		const path = "./levels/" + user + "/" + sanitize(id);
+		const path = "./levels/" + sanitize(user) + "/" + sanitize(id);
 		if(!await access(path + ".json")) return reply.code(404).send(getError("levelNotFound"));
 		if(!await access(path + ".awg")) return reply.code(404).send(getError("levelCorrupted"));
 		
 		// step 3: update metadata
 		if(count) {
-			await serialize("play" + user + ":" + id, async () => {
+			await serialize("level" + user + ":" + id, async () => {
 				const metadata = JSON.parse(await fs.readFile(path + ".json", "utf8"));
 				metadata.plays++;
 				await atomicWrite(path + ".json", JSON.stringify(metadata));
@@ -61,13 +61,13 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 			if(!activeTokens[token]) return reply.code(400).send(getError("tokenInvalid"));
 			if(users[activeTokens[token].id].rank === -1) count = false;
 		}
-		const path = "./levels/" + user + "/" + sanitize(id);
+		const path = "./levels/" + sanitize(user) + "/" + sanitize(id);
 		if(!await access(path + ".json")) return reply.code(404).send(getError("levelNotFound"));
 		if(!await access(path + ".awg")) return reply.code(404).send(getError("levelCorrupted"));
 		
 		// step 3: update metadata
 		if(count) {
-			await serialize("play" + user + ":" + id, async () => {
+			await serialize("level" + user + ":" + id, async () => {
 				const metadata = JSON.parse(await fs.readFile(path + ".json", "utf8"));
 				metadata.plays++;
 				await atomicWrite(path + ".json", JSON.stringify(metadata));
@@ -147,7 +147,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		
 		// step 3: check validness of the level
 		const name_ = name.toString();
-		if(name_.length > 64) return reply.code(400).send("Level name is too long (maximum 64 characters)");
+		if(name_.length > 64) return reply.code(400).send(getError("levelNameTooLong"));
 		
 		let icon_;
 		if(icon) {
@@ -185,13 +185,13 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		
 		// step 5: upload the damn level
 		const levelID = randomString();
-		await serialize("publish" + userID + ":" + levelID, async () => {
+		await serialize("level" + userID + ":" + levelID, async () => {
 			await fs.mkdir("./levels/" + userID, { recursive: true });
 			await atomicWrite("./levels/" + userID + "/" + levelID + ".awg", levelBuffer);
 			await atomicWrite("./levels/" + userID + "/" + levelID + ".json", JSON.stringify({
 				name: name_,
 				icon: icon_,
-				description: description.toString() ?? "",
+				description: (description ?? "").toString(),
 				labels: labels ? labels.map(e=>{
 					const parsed = parseInt(e);
 					return isNaN(parsed) ? 0 : parsed;
@@ -223,6 +223,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 	fastify.post(pathPrefix + '/levels/recent', async (request, reply) => {
 		const r = [];
 		for(let i = recent.length - 1; r.length < 20; i--) {
+			if(i === -1) break;
 			const user = users[recent[i][0]];
 			const path = "./levels/" + recent[i][0] + "/" + recent[i][1] + ".json";
 			if(!await access(path)) continue;
@@ -256,7 +257,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		// step 1: check data
 		if(!user) return missingParam(reply, "user");
 		if(!id) return missingParam(reply, "id");
-		if(!action) return missingParam(reply, "action");
+		if(action === null || action === undefined) return missingParam(reply, "action");
 		if(!auth) return missingAuth(reply);
 		if(!auth.startsWith("Bearer ")) return missingAuth(reply);
 		
@@ -266,11 +267,11 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		const userID = activeTokens[token].id;
 		
 		// step 3: check level
-		const path = "./levels/" + user + "/" + sanitize(id) + ".json";
+		const path = "./levels/" + sanitize(user) + "/" + sanitize(id) + ".json";
 		if(!await access(path)) return reply.code(404).send(getError("levelNotFound"));
 		
 		// step 4: update metadata
-		await serialize("publish" + userID + ":" + levelID, async () => {
+		await serialize("users", async () => {
 			const metadata = JSON.parse(await fs.readFile(path, "utf8"));
 			const index = metadata.hearts.indexOf(userID);
 			let index2 = -1;
@@ -310,10 +311,14 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		
 		// step 2: check user and level
 		if(!users[user]) return reply.code(404).send(getError("levelNotFound"));
-		const path = "./levels/" + user + "/" + sanitize(id) + ".json";
+		const path = "./levels/" + sanitize(user) + "/" + sanitize(id) + ".json";
 		if(!await access(path)) return reply.code(404).send(getError("levelNotFound"));
 		
-		reply.send(JSON.parse(await fs.readFile(path, "utf8")));
+		// step 3: hide hearts
+		const level = JSON.parse(await fs.readFile(path, "utf8"));
+		level.hearts = level.hearts.length;
+		
+		reply.send(level);
 	});
 
 	fastify.post(pathPrefix + '/levels/delete', async (request, reply) => {
@@ -331,7 +336,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		const userID = activeTokens[token].id;
 		
 		// step 3: check level's existence
-		const basePath = ("./levels/" + userID + "/" + sanitize(id));
+		const basePath = ("./levels/" + sanitize(userID) + "/" + sanitize(id));
 		if(!await access(basePath + ".json")) return reply.code(404).send(getError("levelNotFound"));
 		
 		// step 4: quickly snatch name if we can
@@ -339,7 +344,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		try { name = JSON.parse(await fs.readFile(basePath + ".json", "utf8")).name; } catch {}
 		
 		// step 5: delete it
-		await serialize("delete" + userID + ":" + id, async () => {
+		await serialize("level" + userID + ":" + id, async () => {
 			await fs.rm(basePath + ".json");
 			try { await fs.rm(basePath + ".awg"); } catch {}
 			
@@ -383,7 +388,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		
 		// step 2: check user and level
 		if(!users[user]) return reply.code(404).send(getError("levelNotFound"));
-		const path = "./levels/" + user + "/" + sanitize(id);
+		const path = "./levels/" + sanitize(user) + "/" + sanitize(id);
 		if(!await access(path + ".json")) return reply.code(404).send(getError("levelNotFound"));
 
 		// step 3: assemble
@@ -405,7 +410,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		
 		// step 2: check user and level
 		if(!users[user]) return reply.code(404).send(getError("levelNotFound"));
-		const path = "./levels/" + user + "/" + sanitize(id);
+		const path = "./levels/" + sanitize(user) + "/" + sanitize(id);
 		if(!await access(path + ".json")) return reply.code(404).send(getError("levelNotFound"));
 
 		// step 3: assemble

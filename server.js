@@ -1,8 +1,8 @@
-require('hostname-patcher'); // when the window is seventh
+require('hostname-patcher'); // this makes the server work on windows 7 and i guess windows server 2008 r2
 console.log("Initializing...");
 
 const fs = require('fs/promises');
-const fastify = require('fastify')({bodyLimit: 12 * 1024 * 1024});
+const fastify = require('fastify')({bodyLimit: 14 * 1024 * 1024});
 const rateLimit = require('@fastify/rate-limit');
 const errors = require("./errors.json");
 
@@ -10,9 +10,9 @@ const silly = ['Did you need something?', 'Hi!', 'What\'s up?', '???', 'Now what
 const pathPrefix = "/server";
 const port = 3000;
 
-const users = require("./users.json"); console.log("Loaded " + Object.keys(users).length + " users");
-const recent = require("./recent.json"); console.log("Loaded " + recent.length + " recent levels");
-const searchIndex = require("./searchIndex.json"); console.log("Loaded " + Object.keys(searchIndex).length + " search words");
+const users = require("./users.json"); console.log("Loaded " + Object.keys(users).length + " user(s)");
+const recent = require("./recent.json"); console.log("Loaded " + recent.length + " recent level(s)");
+const searchIndex = require("./searchIndex.json"); console.log("Loaded " + Object.keys(searchIndex).length + " search word(s)");
 const activeTokens = {}; // {"afbkafbafbps": {id: "afhafjagj", expire: unixTimestamp}}
 const tokenManager = setInterval(()=>{
 	const tokens = Object.keys(activeTokens);
@@ -77,9 +77,9 @@ async function updateMotd() {
 function missingParam(reply, name) { reply.code(400).send(getError("missingParam", name)); }
 function missingAuth(reply, name) { reply.code(400).send(getError("missingAuth")); }
 function randomString() { return Math.random().toString(36).substring(2); }
-function setLanguage(lang) { language = errors[lang] ? lang : "en"; }
+function setLanguage(lang) { lastLanguage = errors[lang] ? lang : "en"; }
 function getError(id, param) {
-	let str = errors[language][id];
+	let str = errors[lastLanguage][id];
 	if(!str) str = errors.en[id];
 	if(param) return str.replaceAll('{0}', param);
 	else return str;
