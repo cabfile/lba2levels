@@ -1,0 +1,1 @@
+curl https://raw.githubusercontent.com/cabfile/lba2levels/refs/heads/master/errors.json>errors.json
