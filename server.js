@@ -7,8 +7,10 @@ const rateLimit = require('@fastify/rate-limit');
 const errors = require("./errors.json");
 
 const silly = ['Did you need something?', 'Hi!', 'What\'s up?', '???', 'Now what?', 'you have been cursed by the scary text if you dont go shower immediately you will die in 2 seconds'];
-const pathPrefix = "/server";
+const pathPrefix = "/";
 const port = 3000;
+const rateLimitMax = 2;
+const rateLimitWindow = 500;
 
 const users = require("./users.json"); console.log("Loaded " + Object.keys(users).length + " user(s)");
 const recent = require("./recent.json"); console.log("Loaded " + recent.length + " recent level(s)");
@@ -21,7 +23,8 @@ const tokenManager = setInterval(()=>{
 }, 1000);
 let motd = "";
 const motdManager = setInterval(updateMotd, 60000);
-let lastLanguage = "en";
+
+fastify.decorateRequest('language', 'en');
 
 fastify.addHook('onRequest', (request, reply, done) => {
 	reply.header('Access-Control-Allow-Origin', '*');
@@ -29,7 +32,7 @@ fastify.addHook('onRequest', (request, reply, done) => {
 	reply.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, Error-Language');
 
 	if (request.method === 'OPTIONS') return reply.code(204).send();
-	setLanguage(request.headers["error-language"]);
+	request.language = errors[request.headers["error-language"]] ? request.headers["error-language"] : "en";
 	done();
 });
 
@@ -48,11 +51,11 @@ fastify.setNotFoundHandler((request, reply) => {
 async function main() {
 	await fastify.register(rateLimit, {
 		global: true,
-		max: 2,
-		timeWindow: 500,
+		max: rateLimitMax,
+		timeWindow: rateLimitWindow,
 		continueExceeding: true,
 		addHeadersOnExceeding: true,
-		errorResponseBuilder: () => getError("rateLimit")
+		errorResponseBuilder: (request) => getError(request.language, "rateLimit")
 	});
 	require("./server.users.js")(fastify, pathPrefix, users, activeTokens, missingParam, missingAuth, getError, recent, searchIndex);
 	require("./server.levels.js")(fastify, pathPrefix, users, activeTokens, missingParam, missingAuth, getError, recent, searchIndex);
@@ -74,12 +77,11 @@ async function updateMotd() {
 	} catch {}
 }
 
-function missingParam(reply, name) { reply.code(400).send(getError("missingParam", name)); }
-function missingAuth(reply, name) { reply.code(400).send(getError("missingAuth")); }
+function missingParam(reply, name) { reply.code(400).send(getError(reply.request.language, "missingParam", name)); }
+function missingAuth(reply, name) { reply.code(400).send(getError(reply.request.language, "missingAuth")); }
 function randomString() { return Math.random().toString(36).substring(2); }
-function setLanguage(lang) { lastLanguage = errors[lang] ? lang : "en"; }
-function getError(id, param) {
-	let str = errors[lastLanguage][id];
+function getError(language, id, param) {
+	let str = (errors[language] ?? errors.en)[id];
 	if(!str) str = errors.en[id];
 	if(param) return str.replaceAll('{0}', param);
 	else return str;

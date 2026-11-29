@@ -15,30 +15,34 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		
 		// step 2: check auth
 		const token = auth.substring(7);
-		if(!activeTokens[token]) return reply.code(400).send(getError("tokenInvalid"));
+		if(!activeTokens[token]) return reply.code(400).send(getError(request.language, "tokenInvalid"));
 		const userID = activeTokens[token].id;
 		if(users[userID].rank < 1) return reply.code(403).send("Insufficient permissions");
 		
 		// step 3: check level's existence
-		const basePath = "./levels/" + sanitize(user) + "/" + sanitize(id);
-		if(!await access(basePath + ".json")) return reply.code(404).send(getError("levelNotFound"));
+		const user_ = sanitize(user);
+		const id_ = sanitize(id);
+		const basePath = "./levels/" + user_ + "/" + id_;
+		if(!await access(basePath + ".json")) return reply.code(404).send(getError(request.language, "levelNotFound"));
 		
 		// step 4: quickly snatch name if we can
 		let name = "[failed to read metadata]";
 		try { name = JSON.parse(await fs.readFile(basePath + ".json", "utf8")).name; } catch {}
 		
 		// step 5: delete it
-		await serialize("level" + user + ":" + id, async () => {
-			await fs.rm(basePath + ".json");
+		await serialize("level:" + user_ + ":" + id_, async () => {
+			await fs.rm(basePath + ".json", {force: true});
 			try { await fs.rm(basePath + ".awg"); } catch {}
-			
-			// step 6: remove from search
+		});
+		
+		// step 6: remove it from the shared indexes
+		await serialize("indexes", async () => {
 			const words = Object.keys(searchIndex);
 			const length = words.length;
 			let change = false;
 			for(let i = 0; i < length; i++) {
 				for(let o = searchIndex[words[i]].length - 1; o >= 0; o--) {
-					if(searchIndex[words[i]][o][0] == user && searchIndex[words[i]][o][1] == id) {
+					if(searchIndex[words[i]][o][0] == user_ && searchIndex[words[i]][o][1] == id_) {
 						searchIndex[words[i]].splice(o, 1);
 						change = true;
 					}
@@ -46,11 +50,10 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 			}
 			if(change) await atomicWrite("./searchIndex.json", JSON.stringify(searchIndex));
 			
-			// step 7: remove from recent
 			const length2 = recent.length;
 			change = false;
 			for(let i = length2 - 1; i >= 0; i--) {
-				if(recent[i][0] == user && recent[i][1] == id) {
+				if(recent[i][0] == user_ && recent[i][1] == id_) {
 					recent.splice(i, 1);
 					change = true;
 					break;
@@ -74,23 +77,25 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		
 		// step 2: check auth
 		const token = auth.substring(7);
-		if(!activeTokens[token]) return reply.code(400).send(getError("tokenInvalid"));
+		if(!activeTokens[token]) return reply.code(400).send(getError(request.language, "tokenInvalid"));
 		const userID = activeTokens[token].id;
 		if(users[userID].rank < 2) return reply.code(403).send("Insufficient permissions");
 		
 		// step 3: check user's existence
-		if(!users[id]) return reply.code(403).send(getError("userNotFound"));
+		if(!users[id]) return reply.code(403).send(getError(request.language, "userNotFound"));
 		
 		// step 4: gtfo
 		users[id].rank = -2;
-		killToken(activeTokens, id);
+		killTokens(activeTokens, id);
 		await serialize("users", async () => {
 			await atomicWrite("./users.json", JSON.stringify(users));
-			
-			// step 5: get rid of all of the user's levels if they have any
-			await fs.rm("./levels/" + id, {force: true, recursive: true});
-			
-			// step 6: remove from search
+		});
+		
+		// step 5: get rid of all of the user's levels if they have any
+		await fs.rm("./levels/" + id, {force: true, recursive: true});
+		
+		// step 6+7: remove the user from the shared indexes
+		await serialize("indexes", async () => {
 			const words = Object.keys(searchIndex);
 			const length = words.length;
 			let change = false;
@@ -104,7 +109,6 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 			}
 			if(change) await atomicWrite("./searchIndex.json", JSON.stringify(searchIndex));
 			
-			// step 7: remove from recent
 			const length2 = recent.length;
 			change = false;
 			for(let i = length2 - 1; i >= 0; i--) {
@@ -121,14 +125,11 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 	});
 };
 
-function killToken(activeTokens, id) {
+function killTokens(activeTokens, id) {
 	const keys = Object.keys(activeTokens);
 	const length = keys.length;
 	for(let i = 0; i < length; i++) {
-		if(activeTokens[keys[i]].id === id) {
-			delete activeTokens[keys[i]];
-			return;
-		}
+		if(activeTokens[keys[i]].id === id) delete activeTokens[keys[i]];
 	}
 }
 function sanitize(s) { return s.replaceAll("/","").replaceAll("\\",""); }

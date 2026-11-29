@@ -44,7 +44,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		
 		// step 1: check data
 		if(!id) return missingParam(reply, "id");
-		if(!users[id]) return reply.code(404).send(getError("userNotFound"));
+		if(!users[id]) return reply.code(404).send(getError(request.language, "userNotFound"));
 		
 		// step 2: retrieve data
 		const user = users[id];
@@ -86,7 +86,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 				break;
 			}
 		}
-		if(!id) return reply.code(404).send(getError("userNotFound"));
+		if(!id) return reply.code(404).send(getError(request.language, "userNotFound"));
 		
 		// step 2: retrieve data
 		const user = users[id];
@@ -126,7 +126,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		
 		// step 2: check auth
 		const token = auth.substring(7);
-		if(!activeTokens[token]) return reply.code(400).send(getError("tokenInvalid"));
+		if(!activeTokens[token]) return reply.code(400).send(getError(request.language, "tokenInvalid"));
 		
 		// step 3: retrieve data
 		const id = activeTokens[token].id;
@@ -164,11 +164,11 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		if(action === null || action === undefined) return missingParam(reply, "action");
 		if(!auth) return missingAuth(reply);
 		if(!auth.startsWith("Bearer ")) return missingAuth(reply);
-		if(!users[id]) return reply.code(404).send(getError("userNotFound"));
+		if(!users[id]) return reply.code(404).send(getError(request.language, "userNotFound"));
 		
 		// step 2: check auth
 		const token = auth.substring(7);
-		if(!activeTokens[token]) return reply.code(400).send(getError("tokenInvalid"));
+		if(!activeTokens[token]) return reply.code(400).send(getError(request.language, "tokenInvalid"));
 		const userID = activeTokens[token].id;
 		
 		// step 3: update user
@@ -176,11 +176,11 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		const index = user.followers.indexOf(userID);
 		const index2 = users[userID].following.indexOf(id);
 		if(action) {
-			if(index !== -1) return reply.code(400).send(getError("userAlreadyFollowed"));
+			if(index !== -1) return reply.code(400).send(getError(request.language, "userAlreadyFollowed"));
 			if(index2 === -1) users[userID].following.push(id);
 			user.followers.push(userID);
 		} else {
-			if(index === -1) return reply.code(400).send(getError("userNotFollowed"));
+			if(index === -1) return reply.code(400).send(getError(request.language, "userNotFollowed"));
 			if(index2 !== -1) users[userID].following.splice(index2, 1);
 			user.followers.splice(index, 1);
 		}
@@ -201,16 +201,16 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		pass = pass.toString();
 		
 		// step 2: check username
-		if(usersLowercase.indexOf(name.toLowerCase()) !== -1) return reply.code(400).send(getError("registerSimilarName")); // more people should do case-insensitive checks
-		if(name.length < 3) return reply.code(400).send(getError("registerNameTooShort"));
-		if(name.length >= 16) return reply.code(400).send(getError("registerNameTooLong"));
-		if(invalidSymbols.some(e => name.indexOf(e) !== -1)) return reply.code(400).send(getError("registerNameForbidden"));
-		if(invalidUsernameRegex.test(name)) return reply.code(400).send(getError("registerNameForbidden2"));
+		if(usersLowercase.indexOf(name.toLowerCase()) !== -1) return reply.code(400).send(getError(request.language, "registerSimilarName")); // more people should do case-insensitive checks
+		if(name.length < 3) return reply.code(400).send(getError(request.language, "registerNameTooShort"));
+		if(name.length >= 16) return reply.code(400).send(getError(request.language, "registerNameTooLong"));
+		if(invalidSymbols.some(e => name.indexOf(e) !== -1)) return reply.code(400).send(getError(request.language, "registerNameForbidden"));
+		if(invalidUsernameRegex.test(name)) return reply.code(400).send(getError(request.language, "registerNameForbidden2"));
 		
 		// step 3: check password
-		if(pass.length < 6) return reply.code(400).send(getError("registerPassTooShort"));
-		if(pass === name) return reply.code(400).send(getError("registerPassSameAsName"));
-		if(invalidPasswords.indexOf(pass) !== -1) return reply.code(400).send(getError("registerPassUnsafe"));
+		if(pass.length < 6) return reply.code(400).send(getError(request.language, "registerPassTooShort"));
+		if(pass === name) return reply.code(400).send(getError(request.language, "registerPassSameAsName"));
+		if(invalidPasswords.indexOf(pass) !== -1) return reply.code(400).send(getError(request.language, "registerPassUnsafe"));
 		
 		// step 4: register!
 		await avatarLoader;
@@ -248,10 +248,10 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		
 		// step 2: check username and password
 		const id = userIDFromName(name, users);
-		if(!id) return reply.code(400).send(getError("loginInvalid")); // ah yes, the classic cryptic error message
-		if(!users[id].hash) return reply.code(403).send(getError("loginDisabled"));
-		if(users[id].rank === -2) return reply.code(403).send(getError("loginBanned"));
-		if(!await bcrypt.compare(pass, users[id].hash)) return reply.code(400).send(getError("loginInvalid"));
+		if(!id) return reply.code(400).send(getError(request.language, "loginInvalid")); // ah yes, the classic cryptic error message
+		if(!users[id].hash) return reply.code(403).send(getError(request.language, "loginDisabled"));
+		if(users[id].rank === -2) return reply.code(403).send(getError(request.language, "loginBanned"));
+		if(!await bcrypt.compare(pass, users[id].hash)) return reply.code(400).send(getError(request.language, "loginInvalid"));
 		
 		// step 3: create a token
 		reply.send(freeToken(id, activeTokens));
@@ -259,7 +259,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 	});
 
 	fastify.post(pathPrefix + '/users/update', async (request, reply) => {
-		const {field, value} = request.body;
+		let {field, value} = request.body;
 		const auth = request.headers.authorization;
 		
 		// step 1: check data
@@ -270,32 +270,32 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		
 		// step 2: check auth
 		const token = auth.substring(7);
-		if(!activeTokens[token]) return reply.code(400).send(getError("tokenInvalid"));
+		if(!activeTokens[token]) return reply.code(400).send(getError(request.language, "tokenInvalid"));
 		const userID = activeTokens[token].id;
+		if(users[userID].rank === -2) return reply.code(403).send(getError(request.language, "loginBanned"));
 		
 		// step 3: update user
-		if(field !== "avatar" && field !== "description") return reply.code(400).send(getError("userUpdateUnknownField"));
-		if(typeof value !== "string") return reply.code(400).send(getError("userUpdateInvalid"));
+		if(field !== "avatar" && field !== "description") return reply.code(400).send(getError(request.language, "userUpdateUnknownField"));
+		if(typeof value !== "string") return reply.code(400).send(getError(request.language, "userUpdateInvalid"));
 		if(field === "description") {
-			if(value.length >= 128) return reply.code(400).send(getError("userUpdateDescTooLong"));
-			users[userID][field] = value;
+			if(value.length >= 128) return reply.code(400).send(getError(request.language, "userUpdateDescTooLong"));
 		}
 		else if(field === "avatar") {
 			let icon;
 			if(value) {
 				const index = value.indexOf("base64,");
 				if(index !== -1) icon = value.substring(index + 7); else icon = value;
-				let trueIcon;
-				try { trueIcon = Buffer.from(icon, "base64"); } catch { return reply.code(400).send(getError("userUpdateInvalid")); }
-				if(trueIcon.length > 16384) return reply.code(400).send(getError("userUpdateInvalid"));
+				const trueIcon = Buffer.from(icon, "base64");
+				if(trueIcon.length > 16384) return reply.code(400).send(getError(request.language, "userUpdateInvalid"));
 				try {
 					const size = imageSize.imageSize(trueIcon);
 					if(size.width !== 64 || size.height !== 64) throw "";
-				} catch { return reply.code(400).send(getError("userUpdateInvalid")); }
-				users[userID][field] = icon;
-			} else return reply.code(400).send(getError("userUpdateInvalid"));
+				} catch { return reply.code(400).send(getError(request.language, "userUpdateInvalid")); }
+				value = icon;
+			} else return reply.code(400).send(getError(request.language, "userUpdateInvalid"));
 		}
 		await serialize("users", async () => {
+			users[userID][field] = value;
 			await atomicWrite("./users.json", JSON.stringify(users));
 		});
 		
@@ -312,7 +312,8 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		
 		// step 2: check auth
 		const token = auth.substring(7);
-		if(!activeTokens[token]) return reply.code(400).send(getError("tokenInvalid"));
+		if(!activeTokens[token]) return reply.code(400).send(getError(request.language, "tokenInvalid"));
+		if(users[activeTokens[token].id].rank === -2) return reply.code(403).send(getError(request.language, "loginBanned"));
 		
 		// step 3: restart the timer
 		activeTokens[token].expire = +new Date() + 15 * 60 * 1000;
@@ -326,7 +327,7 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		// step 1: check auth
 		if(!auth) return missingAuth(reply);
 		const token = auth.substring(7);
-		if(!activeTokens[token]) return reply.code(400).send(getError("tokenInvalid"));
+		if(!activeTokens[token]) return reply.code(400).send(getError(request.language, "tokenInvalid"));
 		
 		// step 2: destroy token
 		delete activeTokens[token];

@@ -18,20 +18,22 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		if(!id) return missingParam(reply, "id");
 		
 		// step 2: check user and level
-		if(!users[user]) return reply.code(404).send(getError("levelNotFound"));
+		if(!users[user]) return reply.code(404).send(getError(request.language, "levelNotFound"));
 		let count = true;
 		if(auth && auth.startsWith("Bearer ")) {
 			const token = auth.substring(7);
-			if(!activeTokens[token]) return reply.code(400).send(getError("tokenInvalid"));
+			if(!activeTokens[token]) return reply.code(400).send(getError(request.language, "tokenInvalid"));
 			if(users[activeTokens[token].id].rank === -1) count = false;
 		}
-		const path = "./levels/" + sanitize(user) + "/" + sanitize(id);
-		if(!await access(path + ".json")) return reply.code(404).send(getError("levelNotFound"));
-		if(!await access(path + ".awg")) return reply.code(404).send(getError("levelCorrupted"));
+		const user_ = sanitize(user);
+		const id_ = sanitize(id);
+		const path = "./levels/" + user_ + "/" + id_;
+		if(!await access(path + ".json")) return reply.code(404).send(getError(request.language, "levelNotFound"));
+		if(!await access(path + ".awg")) return reply.code(404).send(getError(request.language, "levelCorrupted"));
 		
 		// step 3: update metadata
 		if(count) {
-			await serialize("level" + user + ":" + id, async () => {
+			await serialize("level:" + user_ + ":" + id_, async () => {
 				const metadata = JSON.parse(await fs.readFile(path + ".json", "utf8"));
 				metadata.plays++;
 				await atomicWrite(path + ".json", JSON.stringify(metadata));
@@ -47,27 +49,29 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		
 		// step 1: check data
 		if(!code) return missingParam(reply, "code");
-		if(typeof code !== "string") return reply.code(400).send(getError("levelCodeInvalid"));
+		if(typeof code !== "string") return reply.code(400).send(getError(request.language, "levelCodeInvalid"));
 		const split = code.split("-");
-		if(split.length !== 2) return reply.code(400).send(getError("levelCodeInvalid"));
+		if(split.length !== 2) return reply.code(400).send(getError(request.language, "levelCodeInvalid"));
 		const user = split[0];
 		const id = split[1];
 		
 		// step 2: check user and level
-		if(!users[user]) return reply.code(404).send(getError("levelNotFound"));
+		if(!users[user]) return reply.code(404).send(getError(request.language, "levelNotFound"));
 		let count = true;
 		if(auth && auth.startsWith("Bearer ")) {
 			const token = auth.substring(7);
-			if(!activeTokens[token]) return reply.code(400).send(getError("tokenInvalid"));
+			if(!activeTokens[token]) return reply.code(400).send(getError(request.language, "tokenInvalid"));
 			if(users[activeTokens[token].id].rank === -1) count = false;
 		}
-		const path = "./levels/" + sanitize(user) + "/" + sanitize(id);
-		if(!await access(path + ".json")) return reply.code(404).send(getError("levelNotFound"));
-		if(!await access(path + ".awg")) return reply.code(404).send(getError("levelCorrupted"));
+		const user_ = sanitize(user);
+		const id_ = sanitize(id);
+		const path = "./levels/" + user_ + "/" + id_;
+		if(!await access(path + ".json")) return reply.code(404).send(getError(request.language, "levelNotFound"));
+		if(!await access(path + ".awg")) return reply.code(404).send(getError(request.language, "levelCorrupted"));
 		
 		// step 3: update metadata
 		if(count) {
-			await serialize("level" + user + ":" + id, async () => {
+			await serialize("level:" + user_ + ":" + id_, async () => {
 				const metadata = JSON.parse(await fs.readFile(path + ".json", "utf8"));
 				metadata.plays++;
 				await atomicWrite(path + ".json", JSON.stringify(metadata));
@@ -146,44 +150,50 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		
 		// step 2: check auth
 		const token = auth.substring(7);
-		if(!activeTokens[token]) return reply.code(400).send(getError("tokenInvalid"));
+		if(!activeTokens[token]) return reply.code(400).send(getError(request.language, "tokenInvalid"));
 		const userID = activeTokens[token].id;
+		if(users[userID].rank === -2) return reply.code(403).send(getError(request.language, "loginBanned"));
 		
 		// step 3: check validness of the level
 		const name_ = name.toString();
-		if(name_.length > 64) return reply.code(400).send(getError("levelNameTooLong"));
+		if(name_.length > 64) return reply.code(400).send(getError(request.language, "levelNameTooLong"));
 		
 		let icon_;
 		if(icon) {
-			if(typeof icon !== "string") return reply.code(400).send(getError("levelIconInvalid"));
+			if(typeof icon !== "string") return reply.code(400).send(getError(request.language, "levelIconInvalid"));
 			const index = icon.indexOf("base64,");
 			if(index !== -1) icon_ = icon.substring(index + 7); else icon_ = icon;
 			const trueIcon = Buffer.from(icon_, "base64");
-			if(trueIcon.length > 16384) return reply.code(400).send(getError("levelIconTooLarge"));
+			if(trueIcon.length > 16384) return reply.code(400).send(getError(request.language, "levelIconTooLarge"));
 			try {
 				const size = imageSize.imageSize(trueIcon);
 				if(size.width !== 64 || size.height !== 64) throw "";
-			} catch { return reply.code(400).send(getError("levelIconInvalidFormat")); }
+			} catch { return reply.code(400).send(getError(request.language, "levelIconInvalidFormat")); }
 		} else icon_ = defaultLevelIcon;
 		
 		const levelBuffer = Buffer.from(data, "base64");
-		if(levelBuffer.length > 10485760) return reply.code(400).send(getError("levelTooLarge"));
+		if(levelBuffer.length > 10485760) return reply.code(400).send(getError(request.language, "levelTooLarge"));
 		try {
 			const lvl = new LBA2Level(data);
 			if(lvl.level.entranceX === undefined || lvl.level.entranceX === null || lvl.level.entranceY === undefined || lvl.level.entranceY === null) throw 0;
 		} catch {
-			return reply.code(400).send(getError("levelInvalid"));
+			return reply.code(400).send(getError(request.language, "levelInvalid"));
 		}
 		
 		// step 4: check if the user has too many levels
-		if(await access("./levels/" + userID)) {
-			const userLevels = (await fs.readdir("./levels/" + userID)).filter(e=>e.endsWith(".json"));
-			if(userLevels.length >= levelLimit) return reply.code(403).send(getError("levelLimit"));
-		}
-		
-		// step 5: upload the damn level
 		const levelID = randomString();
-		await serialize("level" + userID + ":" + levelID, async () => {
+		let limitReached = false;
+		await serialize("levels:" + userID, async () => {
+			if(!limitReached && await access("./levels/" + userID)) {
+				const userLevels = (await fs.readdir("./levels/" + userID)).filter(e=>e.endsWith(".json"));
+				if(userLevels.length >= levelLimit) {
+					limitReached = true;
+					return;
+				}
+			}
+			if(limitReached) return;
+			
+			// step 5: upload the damn level
 			await fs.mkdir("./levels/" + userID, { recursive: true });
 			await atomicWrite("./levels/" + userID + "/" + levelID + ".awg", levelBuffer);
 			await atomicWrite("./levels/" + userID + "/" + levelID + ".json", JSON.stringify({
@@ -200,13 +210,15 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 				hearts: [],
 				date: Date.now()
 			}));
-			
-			// step 6: add it to the list of recent levels
+		});
+		if(limitReached) return reply.code(403).send(getError(request.language, "levelLimit"));
+		
+		// step 6: add it to the list of recent levels and step 7: index it
+		await serialize("indexes", async () => {
 			if(recent.length >= 100) recent.shift();
 			recent.push([userID, levelID]);
 			await atomicWrite("./recent.json", JSON.stringify(recent));
 			
-			// step 7: index it
 			const words = name_.trim().toLowerCase().split(" ");
 			for(let i = 0; i < words.length; i++) {
 				if(!searchIndex[words[i]]) searchIndex[words[i]] = [];
@@ -262,12 +274,12 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		
 		// step 2: check auth
 		const token = auth.substring(7);
-		if(!activeTokens[token]) return reply.code(400).send(getError("tokenInvalid"));
+		if(!activeTokens[token]) return reply.code(400).send(getError(request.language, "tokenInvalid"));
 		const userID = activeTokens[token].id;
 		
 		// step 3: check level
 		const path = "./levels/" + sanitize(user) + "/" + sanitize(id) + ".json";
-		if(!await access(path)) return reply.code(404).send(getError("levelNotFound"));
+		if(!await access(path)) return reply.code(404).send(getError(request.language, "levelNotFound"));
 		
 		// step 4: update metadata
 		await serialize("users", async () => {
@@ -281,14 +293,14 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 				}
 			}
 			if(action) {
-				if(index !== -1) return reply.code(400).send(getError("levelAlreadyHearted"));
+				if(index !== -1) return reply.code(400).send(getError(request.language, "levelAlreadyHearted"));
 				if(index2 === -1) {
 					users[userID].hearted.push({user, id});
 					await atomicWrite("./users.json", JSON.stringify(users));
 				}
 				metadata.hearts.push(userID);
 			} else {
-				if(index === -1) return reply.code(400).send(getError("levelNotHearted"));
+				if(index === -1) return reply.code(400).send(getError(request.language, "levelNotHearted"));
 				if(index2 !== -1) {
 					users[userID].hearted.splice(index2, 1);
 					await atomicWrite("./users.json", JSON.stringify(users));
@@ -309,9 +321,9 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		if(!id) return missingParam(reply, "id");
 		
 		// step 2: check user and level
-		if(!users[user]) return reply.code(404).send(getError("levelNotFound"));
+		if(!users[user]) return reply.code(404).send(getError(request.language, "levelNotFound"));
 		const path = "./levels/" + sanitize(user) + "/" + sanitize(id) + ".json";
-		if(!await access(path)) return reply.code(404).send(getError("levelNotFound"));
+		if(!await access(path)) return reply.code(404).send(getError(request.language, "levelNotFound"));
 		
 		// step 3: hide hearts
 		const level = JSON.parse(await fs.readFile(path, "utf8"));
@@ -331,29 +343,33 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		
 		// step 2: check auth
 		const token = auth.substring(7);
-		if(!activeTokens[token]) return reply.code(400).send(getError("tokenInvalid"));
+		if(!activeTokens[token]) return reply.code(400).send(getError(request.language, "tokenInvalid"));
 		const userID = activeTokens[token].id;
+		if(users[userID].rank === -2) return reply.code(403).send(getError(request.language, "loginBanned"));
 		
 		// step 3: check level's existence
-		const basePath = ("./levels/" + sanitize(userID) + "/" + sanitize(id));
-		if(!await access(basePath + ".json")) return reply.code(404).send(getError("levelNotFound"));
+		const id_ = sanitize(id);
+		const basePath = ("./levels/" + sanitize(userID) + "/" + id_);
+		if(!await access(basePath + ".json")) return reply.code(404).send(getError(request.language, "levelNotFound"));
 		
 		// step 4: quickly snatch name if we can
 		let name = "[failed to read metadata]";
 		try { name = JSON.parse(await fs.readFile(basePath + ".json", "utf8")).name; } catch {}
 		
 		// step 5: delete it
-		await serialize("level" + userID + ":" + id, async () => {
-			await fs.rm(basePath + ".json");
+		await serialize("level:" + userID + ":" + id_, async () => {
+			await fs.rm(basePath + ".json", {force: true});
 			try { await fs.rm(basePath + ".awg"); } catch {}
-			
-			// step 6: remove from search
+		});
+		
+		// step 6: remove it from the shared indexes
+		await serialize("indexes", async () => {
 			const words = Object.keys(searchIndex);
 			const length = words.length;
 			let change = false;
 			for(let i = 0; i < length; i++) {
 				for(let o = searchIndex[words[i]].length - 1; o >= 0; o--) {
-					if(searchIndex[words[i]][o][0] == userID && searchIndex[words[i]][o][1] == id) {
+					if(searchIndex[words[i]][o][0] == userID && searchIndex[words[i]][o][1] == id_) {
 						searchIndex[words[i]].splice(o, 1);
 						change = true;
 					}
@@ -361,11 +377,10 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 			}
 			if(change) await atomicWrite("./searchIndex.json", JSON.stringify(searchIndex));
 			
-			// step 7: remove from recent
 			const length2 = recent.length;
 			change = false;
 			for(let i = length2 - 1; i >= 0; i--) {
-				if(recent[i][0] == userID && recent[i][1] == id) {
+				if(recent[i][0] == userID && recent[i][1] == id_) {
 					recent.splice(i, 1);
 					change = true;
 					break;
@@ -386,9 +401,9 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		if(!id) return missingParam(reply, "id");
 		
 		// step 2: check user and level
-		if(!users[user]) return reply.code(404).send(getError("levelNotFound"));
+		if(!users[user]) return reply.code(404).send(getError(request.language, "levelNotFound"));
 		const path = "./levels/" + sanitize(user) + "/" + sanitize(id);
-		if(!await access(path + ".json")) return reply.code(404).send(getError("levelNotFound"));
+		if(!await access(path + ".json")) return reply.code(404).send(getError(request.language, "levelNotFound"));
 
 		// step 3: assemble
 		const metadata = JSON.parse(await fs.readFile(path + ".json", "utf8"));
@@ -401,16 +416,16 @@ module.exports = function(fastify, pathPrefix, users, activeTokens, missingParam
 		
 		// step 1: check data
 		if(!code) return missingParam(reply, "code");
-		if(typeof code !== "string") return reply.code(400).send(getError("levelCodeInvalid"));
+		if(typeof code !== "string") return reply.code(400).send(getError(request.language, "levelCodeInvalid"));
 		const split = code.split("-");
-		if(split.length !== 2) return reply.code(400).send(getError("levelCodeInvalid"));
+		if(split.length !== 2) return reply.code(400).send(getError(request.language, "levelCodeInvalid"));
 		const user = split[0];
 		const id = split[1];
 		
 		// step 2: check user and level
-		if(!users[user]) return reply.code(404).send(getError("levelNotFound"));
+		if(!users[user]) return reply.code(404).send(getError(request.language, "levelNotFound"));
 		const path = "./levels/" + sanitize(user) + "/" + sanitize(id);
-		if(!await access(path + ".json")) return reply.code(404).send(getError("levelNotFound"));
+		if(!await access(path + ".json")) return reply.code(404).send(getError(request.language, "levelNotFound"));
 
 		// step 3: assemble
 		const metadata = JSON.parse(await fs.readFile(path + ".json", "utf8"));
